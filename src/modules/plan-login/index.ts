@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 
 import { assertWritable, authPath, readAuth } from "./lib/auth-file.ts";
 import { LoginDenied, LoginRequired, type RefreshFailed } from "./lib/errors.ts";
-import { isAboutToLapse, refresh } from "./lib/refresh.ts";
+import { type TokenRoute, isAboutToLapse, refresh } from "./lib/refresh.ts";
 
 export { CodexAuthError, LoginDenied, LoginRequired, RefreshFailed } from "./lib/errors.ts";
 export type { RefreshReach } from "./lib/errors.ts";
@@ -45,12 +45,41 @@ export interface StatusOptions {
  * `exp` through the token route and saving the result. It throws `LoginRequired` when the home holds no
  * usable login or the token route condemned it, `LoginDenied` when the home refuses a read or the
  * write a refresh needs, and `RefreshFailed` when the token route failed otherwise or gave no answer
- * within 30 seconds. `status` reads the Plan Login without refreshing it or calling the network,
- * so a lapsed access token is not a fault.
+ * within 30 seconds. Told the refresh token was already used, it waits up to 1 second for another
+ * process to save a newer login, else throws `LoginRequired`. Overlapping calls for one resolved home,
+ * from every instance in the process, share one refresh through the route of the instance that
+ * started it; a caller whose signal aborts rejects with its reason, while the refresh runs on to its
+ * save. A failed refresh is not shared with later calls. `status` reads the Plan Login without
+ * refreshing it or calling the network, so a lapsed access token is not a fault.
  */
 export interface CodexLogin {
   current(signal?: AbortSignal): Promise<Login>;
   status(options?: StatusOptions): Promise<LoginStatus>;
+}
+
+const inFlight = new Map<string, Promise<Login>>();
+
+async function readFresh(home: string, route: TokenRoute): Promise<Login> {
+  const stored = await readAuth(home);
+  const auth = isAboutToLapse(stored) ? await refresh(home, stored, route) : stored;
+  return { accessToken: auth.tokens.access_token, accountId: auth.tokens.account_id };
+}
+
+function shared(home: string, route: TokenRoute): Promise<Login> {
+  const running = inFlight.get(home);
+  if (running !== undefined) return running;
+  const started = readFresh(home, route).finally(() => inFlight.delete(home));
+  inFlight.set(home, started);
+  return started;
+}
+
+function untilAborted<T>(work: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (signal === undefined) return work;
+  return new Promise<T>((fulfil, reject) => {
+    const onAbort = (): void => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    void work.then(fulfil, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
 }
 
 /** The Plan Login saved in `home`. */
@@ -61,9 +90,7 @@ export function codexLogin(options: CodexLoginOptions): CodexLogin {
   return {
     async current(signal) {
       signal?.throwIfAborted();
-      const stored = await readAuth(home);
-      const auth = isAboutToLapse(stored) ? await refresh(home, stored, route) : stored;
-      return { accessToken: auth.tokens.access_token, accountId: auth.tokens.account_id };
+      return untilAborted(shared(home, route), signal);
     },
     async status({ checkSave = false } = {}) {
       try {

@@ -83,6 +83,17 @@ function refusalCode(text: string): string | undefined {
   return parsed.success ? parsed.data.toLowerCase() : undefined;
 }
 
+export function isReusedRefresh(text: string): boolean {
+  return refusalCode(text) === "refresh_token_reused";
+}
+
+export function noWinnerSaved(home: string, text: string): LoginRequired {
+  return new LoginRequired(
+    home,
+    `The login's refresh token was already used, and no newer login was saved: ${text.slice(0, MAX_ANSWER_CHARS)}.`,
+  );
+}
+
 /** Codex's split: only an answer that condemns the refresh token asks for a new sign-in. */
 export function refusal(home: string, status: number, text: string): LoginRequired | RefreshFailed {
   const answer = text.slice(0, MAX_ANSWER_CHARS);

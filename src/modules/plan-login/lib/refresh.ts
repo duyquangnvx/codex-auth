@@ -1,8 +1,15 @@
 import { z } from "zod";
 
-import { type AuthFile, assertWritable, writeAuth } from "./auth-file.ts";
+import { type AuthFile, assertWritable, readAuth, writeAuth } from "./auth-file.ts";
 import { RefreshFailed } from "./errors.ts";
-import { answerCutOff, parseJsonOrUndefined, refusal, unanswered } from "./refresh-failure.ts";
+import {
+  answerCutOff,
+  isReusedRefresh,
+  noWinnerSaved,
+  parseJsonOrUndefined,
+  refusal,
+  unanswered,
+} from "./refresh-failure.ts";
 
 const CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann";
 
@@ -11,6 +18,10 @@ const REFRESH_WINDOW_MS = 5 * 60 * 1000;
 const MS_PER_SECOND = 1000;
 
 const REFRESH_TIMEOUT_MS = 30 * MS_PER_SECOND;
+
+const WINNER_POLL_MS = 50;
+
+const WINNER_POLLS = MS_PER_SECOND / WINNER_POLL_MS;
 
 const refreshedSchema = z.object({
   access_token: z.string(),
@@ -85,15 +96,33 @@ async function answer(
   }
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function winnersLogin(home: string, spent: string, refusalText: string): Promise<AuthFile> {
+  for (let poll = 0; ; poll += 1) {
+    const auth = await readAuth(home);
+    if (auth.tokens.refresh_token !== spent) return auth;
+    if (poll >= WINNER_POLLS) break;
+    await sleep(WINNER_POLL_MS);
+  }
+  throw noWinnerSaved(home, refusalText);
+}
+
 /**
  * Spends the login's single-use refresh token and saves what the token route answers with, within
- * 30 seconds; only a save the home would refuse stops it before it is spent.
+ * 30 seconds; only a save the home would refuse stops it before it is spent. Told the token was
+ * already used, it returns the login another process saves within 1 second instead.
  */
 export async function refresh(home: string, auth: AuthFile, route: TokenRoute): Promise<AuthFile> {
   await assertWritable(home);
   const response = await answer(route, auth.tokens.refresh_token);
   const { text } = response;
-  if (!response.ok) throw refusal(home, response.status, text);
+  if (!response.ok) {
+    if (isReusedRefresh(text)) return winnersLogin(home, auth.tokens.refresh_token, text);
+    throw refusal(home, response.status, text);
+  }
   const parsed = refreshedSchema.safeParse(parseJsonOrUndefined(text));
   if (!parsed.success) {
     throw new RefreshFailed(
