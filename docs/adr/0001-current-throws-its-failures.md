@@ -1,0 +1,3 @@
+# `current()` throws its failures; `status()` returns them
+
+`current()` throws a `CodexAuthFailure` (`LoginRequired`, `LoginDenied` or `RefreshFailed`) instead of returning a result union, because on its call path every failure is exceptional: the caller wanted a token to send with, and cannot go on without one. Callers let the failure rise to their outermost layer (a CLI entry point, a request handler), where one `switch (err.kind)` maps each kind to a message or a retry; a union would make every call in between unwrap a value only that layer reads. `status()` returns a `LoginStatus` union instead, because inspecting the login is its whole purpose and a missing or denied login is one of its ordinary answers.
