@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CodexAuthError, LoginRequired, RefreshFailed, planLogin } from "../index.ts";
+import { CodexAuthError, LoginRequired, RefreshFailed, codexLogin } from "../index.ts";
 import { HOUR, ORIGINATOR, accessToken, homeWith, loginFile, stored } from "./homes.ts";
 import { type TokenReply, refused, tokenRoute } from "./token-route.ts";
 
@@ -8,7 +8,7 @@ async function refreshAgainst(reply: TokenReply) {
   const route = await tokenRoute(() => reply);
   const before = loginFile(accessToken(-HOUR));
   const home = await homeWith(before);
-  const failure = await planLogin({ home, originator: ORIGINATOR, tokenURL: route.tokenURL })
+  const failure = await codexLogin({ home, originator: ORIGINATOR, tokenURL: route.tokenURL })
     .current()
     .catch((error: unknown) => error);
   return { failure, home, before, route };
@@ -77,7 +77,11 @@ describe("a refresh the token route turns down", () => {
     await route.close();
     const home = await homeWith(loginFile(accessToken(-HOUR)));
 
-    const failure = planLogin({ home, originator: ORIGINATOR, tokenURL: route.tokenURL }).current();
+    const failure = codexLogin({
+      home,
+      originator: ORIGINATOR,
+      tokenURL: route.tokenURL,
+    }).current();
 
     await expect(failure).rejects.toThrow(RefreshFailed);
     await expect(failure).rejects.toMatchObject({ reached: false, answered: false });

@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { CodexAuthError, LoginDenied, planLogin } from "../index.ts";
+import { CodexAuthError, LoginDenied, codexLogin } from "../index.ts";
 import { MODES_APPLY, ORIGINATOR, loggedInHome } from "./homes.ts";
 
 const NO_ACCESS = 0o000;
@@ -13,7 +13,7 @@ describe.skipIf(!MODES_APPLY)("a Plan Login the file system denies", () => {
     const home = await loggedInHome();
     await chmod(join(home, "auth.json"), NO_ACCESS);
 
-    const failure = planLogin({ home, originator: ORIGINATOR }).current();
+    const failure = codexLogin({ home, originator: ORIGINATOR }).current();
 
     await expect(failure).rejects.toThrow(LoginDenied);
     await expect(failure).rejects.toThrow(CodexAuthError);

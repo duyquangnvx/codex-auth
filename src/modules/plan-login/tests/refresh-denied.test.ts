@@ -2,7 +2,7 @@ import { chmod } from "node:fs/promises";
 
 import { describe, expect, it } from "vitest";
 
-import { LoginDenied, planLogin } from "../index.ts";
+import { LoginDenied, codexLogin } from "../index.ts";
 import { HOUR, MODES_APPLY, ORIGINATOR, accessToken, homeWith, loginFile } from "./homes.ts";
 import { tokenRoute } from "./token-route.ts";
 
@@ -14,7 +14,11 @@ describe.skipIf(!MODES_APPLY)("refreshing a Plan Login in a home that refuses a 
     const home = await homeWith(loginFile(accessToken(-HOUR)));
     await chmod(home, READ_ONLY);
 
-    const failure = planLogin({ home, originator: ORIGINATOR, tokenURL: route.tokenURL }).current();
+    const failure = codexLogin({
+      home,
+      originator: ORIGINATOR,
+      tokenURL: route.tokenURL,
+    }).current();
 
     await expect(failure).rejects.toThrow(LoginDenied);
     await expect(failure).rejects.toMatchObject({ kind: "login-denied", home });
@@ -28,7 +32,11 @@ describe.skipIf(!MODES_APPLY)("refreshing a Plan Login in a home that refuses a 
       return { body: { access_token: accessToken(HOUR), refresh_token: "refresh-2" } };
     });
 
-    const failure = planLogin({ home, originator: ORIGINATOR, tokenURL: route.tokenURL }).current();
+    const failure = codexLogin({
+      home,
+      originator: ORIGINATOR,
+      tokenURL: route.tokenURL,
+    }).current();
 
     await expect(failure).rejects.toThrow(LoginDenied);
     expect(route.requests).toHaveLength(1);
@@ -40,7 +48,7 @@ describe.skipIf(!MODES_APPLY)("refreshing a Plan Login in a home that refuses a 
     const home = await homeWith(loginFile(good));
     await chmod(home, READ_ONLY);
 
-    const login = await planLogin({
+    const login = await codexLogin({
       home,
       originator: ORIGINATOR,
       tokenURL: route.tokenURL,

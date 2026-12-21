@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { planLogin } from "../index.ts";
+import { codexLogin } from "../index.ts";
 import {
   ACCOUNT_ID,
   HOUR,
@@ -27,7 +27,7 @@ describe("refreshing a Plan Login about to lapse", () => {
     }));
     const home = await homeWith({ ...loginFile(accessToken(4 * MINUTE)), extra: "kept" });
 
-    const login = await planLogin({
+    const login = await codexLogin({
       home,
       originator: ORIGINATOR,
       tokenURL: route.tokenURL,
@@ -63,7 +63,7 @@ describe("refreshing a Plan Login about to lapse", () => {
     const route = await tokenRoute(() => ({ body: { access_token: accessToken(HOUR) } }));
     const home = await homeWith(loginFile(accessToken(-HOUR)));
 
-    await planLogin({ home, originator: ORIGINATOR, tokenURL: route.tokenURL }).current();
+    await codexLogin({ home, originator: ORIGINATOR, tokenURL: route.tokenURL }).current();
 
     expect((await stat(join(home, "auth.json"))).mode & 0o777).toBe(OWNER_READ_WRITE);
   });
@@ -73,7 +73,7 @@ describe("refreshing a Plan Login about to lapse", () => {
     const route = await tokenRoute(() => ({ body: { access_token: fresh } }));
     const home = await homeWith(loginFile(accessToken(-HOUR)));
 
-    await planLogin({ home, originator: ORIGINATOR, tokenURL: route.tokenURL }).current();
+    await codexLogin({ home, originator: ORIGINATOR, tokenURL: route.tokenURL }).current();
 
     expect(await stored(home)).toMatchObject({
       tokens: { access_token: fresh, refresh_token: "refresh-1", id_token: "id-token-1" },
@@ -87,7 +87,7 @@ describe("refreshing a Plan Login about to lapse", () => {
     const route = await tokenRoute(() => ({ status: 500, body: {} }));
     const home = await homeWith(loginFile(token));
 
-    const login = await planLogin({
+    const login = await codexLogin({
       home,
       originator: ORIGINATOR,
       tokenURL: route.tokenURL,

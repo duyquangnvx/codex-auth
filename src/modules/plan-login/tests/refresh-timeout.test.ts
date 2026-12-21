@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { RefreshFailed, planLogin } from "../index.ts";
+import { RefreshFailed, codexLogin } from "../index.ts";
 import { HOUR, ORIGINATOR, accessToken, homeWith, loginFile, stored } from "./homes.ts";
 import { heldReply, tokenRoute } from "./token-route.ts";
 
@@ -38,7 +38,7 @@ describe("a refresh the token route never answers", () => {
     const home = await homeWith(before);
 
     const call = watched(
-      planLogin({ home, originator: ORIGINATOR, tokenURL: route.tokenURL }).current(),
+      codexLogin({ home, originator: ORIGINATOR, tokenURL: route.tokenURL }).current(),
     );
     await silent.wasAsked;
     await advance(BEFORE_TIMEOUT_MS, call.settled);

@@ -17,7 +17,7 @@ const DEFAULT_TOKEN_URL = "https://auth.openai.com/oauth/token";
  * `originator` is the calling tool's name, sent to the token route. `tokenURL` defaults to
  * `https://auth.openai.com/oauth/token`.
  */
-export interface PlanLoginOptions {
+export interface CodexLoginOptions {
   readonly home: string;
   readonly originator: string;
   readonly tokenURL?: string;
@@ -48,13 +48,13 @@ export interface StatusOptions {
  * within 30 seconds. `status` reads the Plan Login without refreshing it or calling the network,
  * so a lapsed access token is not a fault.
  */
-export interface PlanLogin {
+export interface CodexLogin {
   current(signal?: AbortSignal): Promise<Login>;
   status(options?: StatusOptions): Promise<LoginStatus>;
 }
 
 /** The Plan Login saved in `home`. */
-export function planLogin(options: PlanLoginOptions): PlanLogin {
+export function codexLogin(options: CodexLoginOptions): CodexLogin {
   const home = resolve(options.home);
   const path = authPath(home);
   const route = { tokenURL: options.tokenURL ?? DEFAULT_TOKEN_URL, originator: options.originator };

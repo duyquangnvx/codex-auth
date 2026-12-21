@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { CodexAuthError, LoginRequired, planLogin } from "../index.ts";
+import { CodexAuthError, LoginRequired, codexLogin } from "../index.ts";
 import {
   ACCESS_TOKEN,
   ACCOUNT_ID,
@@ -16,7 +16,7 @@ describe("reading a Plan Login", () => {
   it("returns the tokens of a valid auth.json", async () => {
     const home = await loggedInHome();
 
-    const login = await planLogin({ home, originator: ORIGINATOR }).current();
+    const login = await codexLogin({ home, originator: ORIGINATOR }).current();
 
     expect(login).toEqual({ accessToken: ACCESS_TOKEN, accountId: ACCOUNT_ID });
   });
@@ -32,7 +32,7 @@ describe("reading a Plan Login", () => {
   ])("asks for a new sign-in given %s", async (_, makeHome, reason) => {
     const home = await makeHome();
 
-    const failure = await planLogin({ home, originator: ORIGINATOR })
+    const failure = await codexLogin({ home, originator: ORIGINATOR })
       .current()
       .catch((error: unknown) => error);
 
@@ -50,7 +50,7 @@ describe("reading a Plan Login", () => {
   it("quotes a home the shell would split in the command it gives", async () => {
     const home = join(await emptyHome(), "plan login");
 
-    const failure = planLogin({ home, originator: ORIGINATOR }).current();
+    const failure = codexLogin({ home, originator: ORIGINATOR }).current();
 
     await expect(failure).rejects.toMatchObject({
       command: `mkdir -p '${home}' && CODEX_HOME='${home}' codex login`,
@@ -61,7 +61,7 @@ describe("reading a Plan Login", () => {
     const home = await loggedInHome();
     const reason = new Error("caller gave up");
 
-    const failure = planLogin({ home, originator: ORIGINATOR }).current(AbortSignal.abort(reason));
+    const failure = codexLogin({ home, originator: ORIGINATOR }).current(AbortSignal.abort(reason));
 
     await expect(failure).rejects.toBe(reason);
   });
