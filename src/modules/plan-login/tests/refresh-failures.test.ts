@@ -7,6 +7,10 @@ import { CodexAuthError, LoginRequired, RefreshFailed, codexLogin } from "../ind
 import { HOUR, ORIGINATOR, accessToken, homeWith, loginFile, stored } from "./homes.ts";
 import { type TokenReply, refused, tokenRoute } from "./token-route.ts";
 
+const MINUTE_MS = 60_000;
+const DATE_PRECISION_MS = 1000;
+const TEST_SLACK_MS = 5000;
+
 async function refreshAgainst(reply: TokenReply) {
   const route = await tokenRoute(() => reply);
   const before = loginFile(accessToken(-HOUR));
@@ -64,6 +68,91 @@ describe("a refresh the token route turns down", () => {
 
     expect(failure).toBeInstanceOf(RefreshFailed);
     expect(failure).toHaveProperty("reach", { reached: true, answered: true, status: 503 });
+  });
+});
+
+describe("a refusal that says when to retry", () => {
+  it("carries the delay retry-after-ms gives, in milliseconds", async () => {
+    const { failure } = await refreshAgainst({
+      status: 429,
+      headers: { "retry-after-ms": "1500" },
+      body: { error: "rate_limited" },
+    });
+
+    expect(failure).toHaveProperty("reach", {
+      reached: true,
+      answered: true,
+      status: 429,
+      retryAfterMs: 1500,
+    });
+  });
+
+  it("carries the delay retry-after gives in seconds", async () => {
+    const { failure } = await refreshAgainst({
+      status: 503,
+      headers: { "retry-after": "7" },
+      body: { error: "temporarily_unavailable" },
+    });
+
+    expect(failure).toHaveProperty("reach.retryAfterMs", 7000);
+  });
+
+  it("carries the time left until the date retry-after gives", async () => {
+    const at = new Date(Date.now() + MINUTE_MS);
+    const { failure } = await refreshAgainst({
+      status: 503,
+      headers: { "retry-after": at.toUTCString() },
+      body: { error: "temporarily_unavailable" },
+    });
+
+    const wait =
+      failure instanceof RefreshFailed && failure.reach.reached && failure.reach.answered
+        ? failure.reach.retryAfterMs
+        : undefined;
+    expect(wait).toBeGreaterThan(MINUTE_MS - DATE_PRECISION_MS - TEST_SLACK_MS);
+    expect(wait).toBeLessThanOrEqual(MINUTE_MS);
+  });
+
+  it("prefers retry-after-ms to retry-after", async () => {
+    const { failure } = await refreshAgainst({
+      status: 429,
+      headers: { "retry-after-ms": "250", "retry-after": "9" },
+      body: { error: "rate_limited" },
+    });
+
+    expect(failure).toHaveProperty("reach.retryAfterMs", 250);
+  });
+
+  it.each([
+    ["no delay header", {}],
+    ["an empty retry-after", { "retry-after": "" }],
+    ["a retry-after that is neither seconds nor a date", { "retry-after": "soon" }],
+    ["a negative retry-after", { "retry-after": "-5" }],
+    ["a retry-after-ms that is not a number", { "retry-after-ms": "later" }],
+  ])("leaves the delay out on %s", async (_, headers) => {
+    const { failure } = await refreshAgainst({
+      status: 503,
+      headers,
+      body: { error: "temporarily_unavailable" },
+    });
+
+    expect(failure).toHaveProperty("reach", { reached: true, answered: true, status: 503 });
+  });
+
+  it("carries the delay when the refusal's body is cut off", async () => {
+    const { failure } = await refreshAgainst({
+      status: 503,
+      headers: { "retry-after": "3" },
+      partial: '{"error":',
+      cutOff: Promise.resolve(),
+    });
+
+    expect(failure).toHaveProperty("reach", {
+      reached: true,
+      answered: true,
+      status: 503,
+      retryAfterMs: 3000,
+    });
   });
 });
 

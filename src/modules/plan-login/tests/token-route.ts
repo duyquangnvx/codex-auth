@@ -3,11 +3,14 @@ import { type IncomingHttpHeaders, createServer } from "node:http";
 import { afterEach } from "vitest";
 
 /**
- * `body` is sent as JSON; `raw` is sent verbatim, for an answer that is not JSON; `partial` is sent
+ * `headers` are sent beside the content type; `body` is sent as JSON; `raw` is sent verbatim, for an answer that is not JSON; `partial` is sent
  * after the headers, `onSent` is called once it has gone, and the connection is dropped once `cutOff`
  * settles.
  */
-export type TokenReply = { readonly status?: number } & (
+export type TokenReply = {
+  readonly status?: number;
+  readonly headers?: Readonly<Record<string, string>>;
+} & (
   | { readonly body: unknown }
   | { readonly raw: string }
   | {
@@ -54,7 +57,10 @@ export async function tokenRoute(handler: TokenHandler): Promise<TokenRoute> {
       requests.push({ headers: request.headers, body });
       Promise.resolve(handler(body)).then(
         async (reply) => {
-          response.writeHead(reply.status ?? 200, { "content-type": "application/json" });
+          response.writeHead(reply.status ?? 200, {
+            ...reply.headers,
+            "content-type": "application/json",
+          });
           if ("partial" in reply) {
             await new Promise<void>((sent) => response.write(reply.partial, () => sent()));
             reply.onSent?.();

@@ -48,6 +48,35 @@ function networkCode(error: unknown): string | undefined {
   return undefined;
 }
 
+function count(text: string): number | undefined {
+  const number = Number(text);
+  return Number.isFinite(number) && number >= 0 ? number : undefined;
+}
+
+function retryAfterMs(headers: Headers): number | undefined {
+  const msText = headers.get("retry-after-ms")?.trim() ?? "";
+  const ms = msText === "" ? undefined : count(msText);
+  if (ms !== undefined) return ms;
+  const retryAfter = headers.get("retry-after")?.trim() ?? "";
+  if (retryAfter === "") return undefined;
+  if (!Number.isNaN(Number(retryAfter))) {
+    const delaySeconds = count(retryAfter);
+    return delaySeconds === undefined ? undefined : delaySeconds * MS_PER_SECOND;
+  }
+  const at = Date.parse(retryAfter);
+  return Number.isNaN(at) ? undefined : Math.max(0, at - Date.now());
+}
+
+function answeredReach(status: number, headers: Headers): RefreshReach {
+  const wait = retryAfterMs(headers);
+  return {
+    reached: true,
+    answered: true,
+    status,
+    ...(wait === undefined ? {} : { retryAfterMs: wait }),
+  };
+}
+
 function seconds(ms: number): string {
   return `${ms / MS_PER_SECOND} seconds`;
 }
@@ -100,7 +129,7 @@ export function notSaved(home: string, error: unknown): LoginRequired {
 /** The answer's body broke off, `timedOutAfterMs` being set when the deadline cut it short. */
 export function bodyLost(
   home: string,
-  answer: { readonly status: number; readonly ok: boolean },
+  answer: { readonly status: number; readonly ok: boolean; readonly headers: Headers },
   error: unknown,
   timedOutAfterMs: number | undefined,
 ): LoginRequired | RefreshFailed {
@@ -112,7 +141,7 @@ export function bodyLost(
   if (answer.ok) return notKept(home, `the token route's ${status} answer ${lost}`, error);
   const reach: RefreshReach =
     timedOutAfterMs === undefined
-      ? { reached: true, answered: true, status }
+      ? answeredReach(status, answer.headers)
       : { reached: true, answered: false };
   return new RefreshFailed(reach, `The token route's ${status} answer ${lost}.`, { cause: error });
 }
@@ -134,16 +163,20 @@ export function noWinnerSaved(home: string, text: string): LoginRequired {
 }
 
 /** Codex's split: only an answer that condemns the refresh token asks for a new sign-in. */
-export function refusal(home: string, status: number, text: string): LoginRequired | RefreshFailed {
-  const answer = text.slice(0, MAX_ANSWER_CHARS);
+export function refusal(
+  home: string,
+  answer: { readonly status: number; readonly headers: Headers; readonly text: string },
+): LoginRequired | RefreshFailed {
+  const { status, text } = answer;
+  const shown = text.slice(0, MAX_ANSWER_CHARS);
   const code = refusalCode(text);
   const dead =
     status === UNAUTHORIZED ||
     (status === BAD_REQUEST && code === "invalid_grant") ||
     (code !== undefined && DEAD_LOGIN_CODES.has(code));
-  if (dead) return new LoginRequired(home, `The login could no longer be refreshed: ${answer}.`);
+  if (dead) return new LoginRequired(home, `The login could no longer be refreshed: ${shown}.`);
   return new RefreshFailed(
-    { reached: true, answered: true, status },
-    `The token route answered ${status}: ${answer}`,
+    answeredReach(status, answer.headers),
+    `The token route answered ${status}: ${shown}`,
   );
 }
