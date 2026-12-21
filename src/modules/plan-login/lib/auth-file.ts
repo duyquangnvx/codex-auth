@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { z } from "zod";
@@ -61,6 +61,18 @@ export async function readAuth(home: string): Promise<AuthFile> {
     throw new LoginRequired(home, `${file} holds no ChatGPT tokens.`, { cause: parsed.error });
   }
   return parsed.data;
+}
+
+export async function writeAuth(home: string, auth: AuthFile): Promise<void> {
+  const file = authPath(home);
+  const temp = `${file}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temp, JSON.stringify(auth, null, 2), { flag: "wx", mode: OWNER_READ_WRITE });
+    await rename(temp, file);
+  } catch (error) {
+    await rm(temp, { force: true });
+    throw denied(home, `Cannot write in ${home}`, error) ?? error;
+  }
 }
 
 export async function assertWritable(home: string): Promise<void> {

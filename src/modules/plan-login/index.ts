@@ -1,20 +1,26 @@
 import { resolve } from "node:path";
 
 import { assertWritable, authPath, readAuth } from "./lib/auth-file.ts";
-import { LoginDenied, LoginRequired } from "./lib/errors.ts";
+import { LoginDenied, LoginRequired, type RefreshFailed } from "./lib/errors.ts";
+import { isAboutToLapse, refresh } from "./lib/refresh.ts";
 
-export { CodexAuthError, LoginDenied, LoginRequired } from "./lib/errors.ts";
+export { CodexAuthError, LoginDenied, LoginRequired, RefreshFailed } from "./lib/errors.ts";
+export type { RefreshReach } from "./lib/errors.ts";
 
 /** Every failure this library throws, told apart by `kind`. */
-export type CodexAuthFailure = LoginRequired | LoginDenied;
+export type CodexAuthFailure = LoginRequired | LoginDenied | RefreshFailed;
+
+const DEFAULT_TOKEN_URL = "https://auth.openai.com/oauth/token";
 
 /**
  * `home` is the directory `codex login` saved the Plan Login in, owned by the calling tool alone;
- * `originator` is the calling tool's name, sent to the token route.
+ * `originator` is the calling tool's name, sent to the token route. `tokenURL` defaults to
+ * `https://auth.openai.com/oauth/token`.
  */
 export interface PlanLoginOptions {
   readonly home: string;
   readonly originator: string;
+  readonly tokenURL?: string;
 }
 
 export interface Login {
@@ -35,8 +41,11 @@ export interface StatusOptions {
 }
 
 /**
- * `current` returns the Plan Login's tokens, or throws `LoginRequired` or `LoginDenied` when the home
- * holds none it can use. `status` reads the Plan Login without refreshing it or calling the network,
+ * `current` returns the Plan Login's tokens, first refreshing an access token under 5 minutes from its
+ * `exp` through the token route and saving the result. It throws `LoginRequired` when the home holds no
+ * usable login or the token route condemned it, `LoginDenied` when the home refuses a read or the
+ * write a refresh needs, and `RefreshFailed` when the token route failed otherwise or gave no answer
+ * within 30 seconds. `status` reads the Plan Login without refreshing it or calling the network,
  * so a lapsed access token is not a fault.
  */
 export interface PlanLogin {
@@ -48,10 +57,12 @@ export interface PlanLogin {
 export function planLogin(options: PlanLoginOptions): PlanLogin {
   const home = resolve(options.home);
   const path = authPath(home);
+  const route = { tokenURL: options.tokenURL ?? DEFAULT_TOKEN_URL, originator: options.originator };
   return {
     async current(signal) {
       signal?.throwIfAborted();
-      const auth = await readAuth(home);
+      const stored = await readAuth(home);
+      const auth = isAboutToLapse(stored) ? await refresh(home, stored, route) : stored;
       return { accessToken: auth.tokens.access_token, accountId: auth.tokens.account_id };
     },
     async status({ checkSave = false } = {}) {
