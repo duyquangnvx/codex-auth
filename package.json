@@ -1,6 +1,6 @@
 {
   "name": "@duyquangnvx/codex-auth",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Reads, refreshes and saves a ChatGPT plan login created by codex login, for Node tools",
   "keywords": [
     "chatgpt",
