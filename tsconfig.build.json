@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src/modules/plan-login",
+    "outDir": "dist",
+    "allowImportingTsExtensions": false,
+    "rewriteRelativeImportExtensions": true,
+    "declaration": true,
+    "isolatedDeclarations": true
+  },
+  "include": ["src/modules/plan-login"],
+  "exclude": ["src/modules/plan-login/tests", "src/modules/plan-login/**/*.test.ts"]
+}

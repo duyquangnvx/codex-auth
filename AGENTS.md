@@ -1,0 +1,35 @@
+# Agent instructions
+
+`codex-auth` is a Node library that hands a tool its Plan Login (see `GLOSSARY.md`): it reads the login `codex login` saved in a home the tool owns, refreshes it before it lapses, and saves it back. Its first consumer is image-gen.
+
+## Project status
+
+Greenfield with no deployments or users: change code directly. Breaking changes are welcome; no feature flags, shims, or backward compatibility.
+
+The package is `private` and has no release setup until its name and registry are decided; never publish it.
+
+## Commands
+
+- `pnpm check`: the merge gate, which CI also runs on a clean Linux install. Its last line is the verdict, `RESULT: PASS` or `RESULT: FAIL (<failed checks>)`; it must pass before work is done.
+- `pnpm check:fast`: typecheck and lint, for a quick pass while working.
+- `pnpm test <file>`: run one test file.
+- `pnpm test --changed`: run only the tests affected by uncommitted changes.
+
+## Coding standards
+
+Follow [CODING_STANDARDS.md](CODING_STANDARDS.md). Tests never reach the network: the token route is a local HTTP server passed as `tokenURL`.
+
+## Autonomy
+
+A: The user approves the spec and every merge.
+
+## Agent skills
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+## Verify
+
+- `pnpm test`: runs the library through its Entry point against a local token route and temporary homes.
+- `pnpm pack:smoke`: builds, packs the tarball, installs it in a temporary project and imports it; fails when `exports` names a file the tarball lacks or a test ships.

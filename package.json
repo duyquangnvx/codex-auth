@@ -1,0 +1,68 @@
+{
+  "name": "codex-auth",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Reads, refreshes and saves a ChatGPT plan login created by codex login, for Node tools",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/duyquangnvx/codex-auth.git"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "prepare": "lefthook install",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit",
+    "lint": "oxlint --type-aware --format=agent --ignore-pattern=\"lint/canary/**\"",
+    "canaries": "node scripts/canaries.ts",
+    "skills": "node scripts/check-skills.ts",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "knip": "knip",
+    "test": "vitest run",
+    "pack:smoke": "node scripts/pack-smoke.ts",
+    "fix": "oxfmt && oxlint --type-aware --fix --ignore-pattern=\"lint/canary/**\"",
+    "check:fast": "pnpm typecheck && pnpm lint",
+    "check": "node scripts/check.ts",
+    "stop-check": "node scripts/stop-check.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "eslint-plugin-boundaries": "^7.4.5",
+    "knip": "^6.56.2",
+    "lefthook": "^2.3.3",
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0",
+    "oxlint-tsgolint": "^7.1.2000",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "onFail": "error"
+    },
+    "runtime": {
+      "name": "node",
+      "version": "^26",
+      "onFail": "warn"
+    }
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "packageManager": "pnpm@12.14.0"
+}
