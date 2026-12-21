@@ -42,12 +42,18 @@ export class LoginDenied extends CodexAuthError {
 
 /**
  * How far a failed refresh got. `reached: false` is safe to retry; `reached` without `answered` must not
- * be resent, as the refresh token may already be spent; an answer always has its HTTP `status`.
+ * be resent, as the refresh token may already be spent; an answer always has its HTTP `status`, and
+ * `retryAfterMs` when its `retry-after-ms` or `retry-after` header said how long to wait.
  */
 export type RefreshReach =
   | { readonly reached: false }
   | { readonly reached: true; readonly answered: false }
-  | { readonly reached: true; readonly answered: true; readonly status: number };
+  | {
+      readonly reached: true;
+      readonly answered: true;
+      readonly status: number;
+      readonly retryAfterMs?: number;
+    };
 
 /** The token route failed in a way a later refresh may get past; narrow by `reach`. */
 export class RefreshFailed extends CodexAuthError {

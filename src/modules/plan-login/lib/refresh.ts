@@ -47,6 +47,7 @@ export interface TokenRoute {
 interface Answer {
   readonly status: number;
   readonly ok: boolean;
+  readonly headers: Headers;
   readonly text: string;
 }
 
@@ -84,7 +85,7 @@ async function answer(home: string, route: TokenRoute, refreshToken: string): Pr
     const text = await response.text().catch((error: unknown) => {
       throw bodyLost(home, response, error, timedOutAfterMs());
     });
-    return { status: response.status, ok: response.ok, text };
+    return { status: response.status, ok: response.ok, headers: response.headers, text };
   } finally {
     clearTimeout(timer);
   }
@@ -139,7 +140,7 @@ export async function refresh(home: string, auth: AuthFile, route: TokenRoute): 
     if (isReusedRefresh(response.text)) {
       return winnersLogin(home, auth.tokens.refresh_token, response.text);
     }
-    throw refusal(home, response.status, response.text);
+    throw refusal(home, response);
   }
   const saved = refreshedLogin(home, auth, response);
   await writeAuth(home, saved).catch((error: unknown) => {

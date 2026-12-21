@@ -43,6 +43,15 @@ describe("the public types", () => {
     expectTypeOf<RefreshReach>().not.toHaveProperty("status");
   });
 
+  it("gives only an answered RefreshFailed an optional retry delay", () => {
+    expectTypeOf<Extract<RefreshReach, { answered: true }>["retryAfterMs"]>().toEqualTypeOf<
+      number | undefined
+    >();
+    expectTypeOf<Extract<RefreshReach, { answered: false }>>().not.toHaveProperty("retryAfterMs");
+    expectTypeOf<Extract<RefreshReach, { reached: false }>>().not.toHaveProperty("retryAfterMs");
+    expectTypeOf<RefreshReach>().not.toHaveProperty("retryAfterMs");
+  });
+
   it("switches over every kind of failure", () => {
     expect(describeFailure(new LoginDenied("/home", "Cannot read it: EPERM."))).toBe(
       "Cannot read it: EPERM.",
