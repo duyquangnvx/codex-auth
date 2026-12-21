@@ -6,8 +6,6 @@
 
 Greenfield with no deployments or users: change code directly. Breaking changes are welcome; no feature flags, shims, or backward compatibility.
 
-The package is `private` and has no release setup until its name and registry are decided; never publish it.
-
 ## Commands
 
 - `pnpm check`: the merge gate, which CI also runs on a clean Linux install. Its last line is the verdict, `RESULT: PASS` or `RESULT: FAIL (<failed checks>)`; it must pass before work is done.
@@ -18,6 +16,10 @@ The package is `private` and has no release setup until its name and registry ar
 ## Coding standards
 
 Follow [CODING_STANDARDS.md](CODING_STANDARDS.md). Tests never reach the network: the token route is a local HTTP server passed as `tokenURL`.
+
+## Releases
+
+Each user-visible change comes with a Changeset (`pnpm changeset`); a change that releases nothing gets an empty one (`pnpm changeset --empty`), and a breaking one says how to upgrade. Follow the [Conventions](https://github.com/duyquangnvx/workflows#conventions).
 
 ## Autonomy
 
@@ -33,3 +35,4 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 
 - `pnpm test`: runs the library through its Entry point against a local token route and temporary homes.
 - `pnpm pack:smoke`: builds, packs the tarball, installs it in a temporary project and imports it; fails when `exports` names a file the tarball lacks or a test ships.
+- `bash <(gh api 'repos/duyquangnvx/workflows/contents/scripts/setup-consumer.sh?ref=v1' -H 'Accept: application/vnd.github.raw')`: reports which release setup steps on GitHub and npm are still missing; read-only without `--apply`.
