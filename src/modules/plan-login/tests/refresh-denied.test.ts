@@ -2,7 +2,7 @@ import { chmod } from "node:fs/promises";
 
 import { describe, expect, it } from "vitest";
 
-import { LoginDenied, codexLogin } from "../index.ts";
+import { LoginDenied, LoginRequired, codexLogin } from "../index.ts";
 import { HOUR, MODES_APPLY, ORIGINATOR, accessToken, homeWith, loginFile } from "./homes.ts";
 import { tokenRoute } from "./token-route.ts";
 
@@ -25,7 +25,7 @@ describe.skipIf(!MODES_APPLY)("refreshing a Plan Login in a home that refuses a 
     expect(route.requests).toHaveLength(0);
   });
 
-  it("is denied when the refreshed login cannot be saved", async () => {
+  it("asks for a new sign-in when the refreshed login cannot be saved", async () => {
     const home = await homeWith(loginFile(accessToken(-HOUR)));
     const route = await tokenRoute(async () => {
       await chmod(home, READ_ONLY);
@@ -38,7 +38,11 @@ describe.skipIf(!MODES_APPLY)("refreshing a Plan Login in a home that refuses a 
       tokenURL: route.tokenURL,
     }).current();
 
-    await expect(failure).rejects.toThrow(LoginDenied);
+    await expect(failure).rejects.toThrow(LoginRequired);
+    await expect(failure).rejects.toHaveProperty(
+      "reason",
+      expect.stringContaining("Cannot write in"),
+    );
     expect(route.requests).toHaveLength(1);
   });
 

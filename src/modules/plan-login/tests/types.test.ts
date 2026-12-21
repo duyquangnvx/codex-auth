@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 
 import { LoginDenied, LoginRequired, RefreshFailed } from "../index.ts";
-import type { CodexAuthFailure, LoginStatus } from "../index.ts";
+import type { CodexAuthFailure, LoginStatus, RefreshReach } from "../index.ts";
 
 function describeFailure(failure: CodexAuthFailure): string {
   switch (failure.kind) {
@@ -10,7 +10,8 @@ function describeFailure(failure: CodexAuthFailure): string {
     case "login-denied":
       return failure.reason;
     case "refresh-failed":
-      return failure.answered ? `answered ${failure.status}` : `reached: ${failure.reached}`;
+      if (!failure.reach.reached) return "unreached";
+      return failure.reach.answered ? `answered ${failure.reach.status}` : "unanswered";
     default: {
       const unhandled: never = failure;
       return unhandled;
@@ -35,11 +36,11 @@ describe("the public types", () => {
   });
 
   it("gives an answered RefreshFailed its status, and only an answered one", () => {
-    expectTypeOf<Extract<RefreshFailed, { answered: true }>["status"]>().toEqualTypeOf<number>();
-    expectTypeOf<
-      Extract<RefreshFailed, { answered: false }>["status"]
-    >().toEqualTypeOf<undefined>();
-    expectTypeOf<Extract<RefreshFailed, { reached: false }>["answered"]>().toEqualTypeOf<false>();
+    expectTypeOf<RefreshFailed["reach"]>().toEqualTypeOf<RefreshReach>();
+    expectTypeOf<Extract<RefreshReach, { answered: true }>["status"]>().toEqualTypeOf<number>();
+    expectTypeOf<Extract<RefreshReach, { answered: false }>>().not.toHaveProperty("status");
+    expectTypeOf<Extract<RefreshReach, { reached: false }>>().not.toHaveProperty("answered");
+    expectTypeOf<RefreshReach>().not.toHaveProperty("status");
   });
 
   it("switches over every kind of failure", () => {
@@ -52,5 +53,9 @@ describe("the public types", () => {
     expect(
       describeFailure(new RefreshFailed({ reached: true, answered: true, status: 503 }, "503")),
     ).toBe("answered 503");
+    expect(describeFailure(new RefreshFailed({ reached: true, answered: false }, "late"))).toBe(
+      "unanswered",
+    );
+    expect(describeFailure(new RefreshFailed({ reached: false }, "refused"))).toBe("unreached");
   });
 });

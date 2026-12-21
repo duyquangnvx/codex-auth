@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { LoginDenied, LoginRequired } from "./errors.ts";
+import { jsonText } from "./json.ts";
 
 const OWNER_READ_WRITE = 0o600;
 
@@ -40,14 +41,6 @@ function denied(home: string, action: string, error: unknown): LoginDenied | und
   return new LoginDenied(home, `${action}: ${parsed.data.code}.`, { cause: error });
 }
 
-function parseJson(text: string, home: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch (error) {
-    throw new LoginRequired(home, `${authPath(home)} is not JSON.`, { cause: error });
-  }
-}
-
 export async function readAuth(home: string): Promise<AuthFile> {
   const file = authPath(home);
   const text = await readFile(file, "utf8").catch((error: unknown) => {
@@ -56,7 +49,11 @@ export async function readAuth(home: string): Promise<AuthFile> {
       new LoginRequired(home, `No login at ${file}.`, { cause: error })
     );
   });
-  const parsed = authFileSchema.safeParse(parseJson(text, home));
+  const json = jsonText.safeParse(text);
+  if (!json.success) {
+    throw new LoginRequired(home, `${file} is not JSON.`, { cause: json.error });
+  }
+  const parsed = authFileSchema.safeParse(json.data);
   if (!parsed.success) {
     throw new LoginRequired(home, `${file} holds no ChatGPT tokens.`, { cause: parsed.error });
   }

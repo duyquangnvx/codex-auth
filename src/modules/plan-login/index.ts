@@ -6,16 +6,18 @@ import { type TokenRoute, isAboutToLapse, refresh } from "./lib/refresh.ts";
 
 export { CodexAuthError, LoginDenied, LoginRequired, RefreshFailed } from "./lib/errors.ts";
 export type { RefreshReach } from "./lib/errors.ts";
+export { REFRESH_TIMEOUT_MS, REFRESH_WINDOW_MS, WINNER_WAIT_MS } from "./lib/refresh.ts";
 
 /** Every failure this library throws, told apart by `kind`. */
 export type CodexAuthFailure = LoginRequired | LoginDenied | RefreshFailed;
 
-const DEFAULT_TOKEN_URL = "https://auth.openai.com/oauth/token";
+/** OpenAI's token route, which `codex login` signs in through. */
+export const DEFAULT_TOKEN_URL = "https://auth.openai.com/oauth/token";
 
 /**
  * `home` is the directory `codex login` saved the Plan Login in, owned by the calling tool alone;
  * `originator` is the calling tool's name, sent to the token route. `tokenURL` defaults to
- * `https://auth.openai.com/oauth/token`.
+ * `DEFAULT_TOKEN_URL`.
  */
 export interface CodexLoginOptions {
   readonly home: string;
@@ -41,12 +43,13 @@ export interface StatusOptions {
 }
 
 /**
- * `current` returns the Plan Login's tokens, first refreshing an access token under 5 minutes from its
- * `exp` through the token route and saving the result. It throws `LoginRequired` when the home holds no
- * usable login or the token route condemned it, `LoginDenied` when the home refuses a read or the
- * write a refresh needs, and `RefreshFailed` when the token route failed otherwise or gave no answer
- * within 30 seconds. Told the refresh token was already used, it waits up to 1 second for another
- * process to save a newer login, else throws `LoginRequired`. Overlapping calls for one resolved home,
+ * `current` returns the Plan Login's tokens, first refreshing an access token within
+ * `REFRESH_WINDOW_MS` of its `exp` through the token route and saving the result. It throws
+ * `LoginRequired` when the home holds no usable login, the token route condemned it, or a refresh
+ * spent the refresh token and its new tokens could not be saved; `LoginDenied` when the home refuses
+ * a read or the write a refresh needs; and `RefreshFailed` when the token route failed otherwise or
+ * gave no whole answer within `REFRESH_TIMEOUT_MS`. Told the refresh token was already used, it waits
+ * up to `WINNER_WAIT_MS` for another process to save a newer login, else throws `LoginRequired`. Overlapping calls for one resolved home,
  * from every instance in the process, share one refresh through the route of the instance that
  * started it; a caller whose signal aborts rejects with its reason, while the refresh runs on to its
  * save. A failed refresh is not shared with later calls. `status` reads the Plan Login without

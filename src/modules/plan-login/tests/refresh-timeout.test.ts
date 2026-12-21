@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { RefreshFailed, codexLogin } from "../index.ts";
+import { LoginRequired, RefreshFailed, codexLogin } from "../index.ts";
 import { HOUR, ORIGINATOR, accessToken, homeWith, loginFile, stored } from "./homes.ts";
 import { heldReply, tokenRoute } from "./token-route.ts";
 
@@ -29,6 +29,30 @@ async function advance(ms: number, done: () => boolean): Promise<void> {
   }
 }
 
+async function stalledBody(status: number) {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const stall = Promise.withResolvers<void>();
+  const sent = Promise.withResolvers<void>();
+  const route = await tokenRoute(() => ({
+    status,
+    partial: '{"access',
+    cutOff: stall.promise,
+    onSent: () => sent.resolve(),
+  }));
+  const before = loginFile(accessToken(-HOUR));
+  const home = await homeWith(before);
+
+  const call = watched(
+    codexLogin({ home, originator: ORIGINATOR, tokenURL: route.tokenURL }).current(),
+  );
+  await sent.promise;
+  await advance(BEFORE_TIMEOUT_MS, call.settled);
+  const settledBeforeTimeout = call.settled();
+  await advance(REFRESH_TIMEOUT_MS, call.settled);
+  stall.resolve();
+  return { failure: await call.outcome, settledBeforeTimeout, home, before };
+}
+
 describe("a refresh the token route never answers", () => {
   it("fails as reached but unanswered after 30 seconds, and keeps the login", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -48,10 +72,34 @@ describe("a refresh the token route never answers", () => {
     expect(settledBeforeTimeout).toBe(false);
     const failure = await call.outcome;
     expect(failure).toBeInstanceOf(RefreshFailed);
-    expect(failure).toMatchObject({ kind: "refresh-failed", reached: true, answered: false });
+    expect(failure).toMatchObject({
+      kind: "refresh-failed",
+      reach: { reached: true, answered: false },
+    });
     expect(failure instanceof Error && failure.message).toContain("30 seconds");
     expect(route.requests).toHaveLength(1);
     expect(await stored(home)).toEqual(before);
     silent.release();
+  });
+
+  it("fails as reached but unanswered when a refusal's body stalls past 30 seconds", async () => {
+    const { failure, settledBeforeTimeout, home, before } = await stalledBody(503);
+
+    expect(settledBeforeTimeout).toBe(false);
+    expect(failure).toBeInstanceOf(RefreshFailed);
+    expect(failure).toHaveProperty("reach", { reached: true, answered: false });
+    expect(failure instanceof Error && failure.message).toContain("30 seconds");
+    expect(await stored(home)).toEqual(before);
+  });
+
+  it("asks for a new sign-in when a 200 answer's body stalls past 30 seconds", async () => {
+    const { failure, settledBeforeTimeout } = await stalledBody(200);
+
+    expect(settledBeforeTimeout).toBe(false);
+    expect(failure).toBeInstanceOf(LoginRequired);
+    expect(failure instanceof LoginRequired && failure.reason).toContain(
+      "refresh token was spent and the new tokens could not be kept",
+    );
+    expect(failure instanceof LoginRequired && failure.reason).toContain("30 seconds");
   });
 });

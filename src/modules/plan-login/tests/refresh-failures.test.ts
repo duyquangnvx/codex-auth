@@ -1,3 +1,6 @@
+import { mkdir, rm } from "node:fs/promises";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { CodexAuthError, LoginRequired, RefreshFailed, codexLogin } from "../index.ts";
@@ -47,31 +50,62 @@ describe("a refresh the token route turns down", () => {
     expect(failure).toBeInstanceOf(CodexAuthError);
     expect(failure).toMatchObject({
       kind: "refresh-failed",
-      reached: true,
-      answered: true,
-      status,
+      reach: { reached: true, answered: true, status },
     });
     expect(await stored(home)).toEqual(before);
   });
 
+  it("fails as answered, with its status, when a refusal is cut off", async () => {
+    const { failure } = await refreshAgainst({
+      status: 503,
+      partial: '{"error":',
+      cutOff: Promise.resolve(),
+    });
+
+    expect(failure).toBeInstanceOf(RefreshFailed);
+    expect(failure).toHaveProperty("reach", { reached: true, answered: true, status: 503 });
+  });
+});
+
+describe("a refresh whose spent token cannot be replaced", () => {
   it.each([
-    ["carries no access token", { body: { refresh_token: "refresh-2" } }],
-    ["is not JSON", { raw: "<html>maintenance</html>" }],
-  ])("says the token route's answer changed shape when it %s", async (_, reply) => {
+    ["carries no access token", { body: { refresh_token: "refresh-2" } }, "does not recognise"],
+    ["is not JSON", { raw: "<html>maintenance</html>" }, "does not recognise"],
+    ["is cut off", { partial: '{"access_token":', cutOff: Promise.resolve() }, "cut off"],
+  ])("asks for a new sign-in when the 200 answer %s", async (_, reply, detail) => {
     const { failure, home, before } = await refreshAgainst(reply);
 
-    expect(failure).toMatchObject({
-      kind: "refresh-failed",
-      reached: true,
-      answered: true,
-      status: 200,
-    });
-    expect(failure instanceof Error && failure.message).toContain(
-      "The token route answered 200 with a body this library does not recognise",
+    expect(failure).toBeInstanceOf(LoginRequired);
+    expect(failure).toMatchObject({ kind: "login-required", home });
+    expect(failure instanceof LoginRequired && failure.reason).toContain(
+      "refresh token was spent and the new tokens could not be kept",
     );
+    expect(failure instanceof LoginRequired && failure.reason).toContain(detail);
     expect(await stored(home)).toEqual(before);
   });
 
+  it("asks for a new sign-in when the save fails for any reason", async () => {
+    const home = await homeWith(loginFile(accessToken(-HOUR)));
+    const route = await tokenRoute(async () => {
+      const file = join(home, "auth.json");
+      await rm(file);
+      await mkdir(join(file, "blocker"), { recursive: true });
+      return { body: { access_token: accessToken(HOUR), refresh_token: "refresh-2" } };
+    });
+
+    const failure = await codexLogin({ home, originator: ORIGINATOR, tokenURL: route.tokenURL })
+      .current()
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(LoginRequired);
+    expect(failure instanceof LoginRequired && failure.reason).toContain(
+      "refresh token was spent and the new tokens could not be kept",
+    );
+    expect(route.requests).toHaveLength(1);
+  });
+});
+
+describe("a refresh the token route cannot be connected to", () => {
   it("fails as unreached when the token route cannot be connected to", async () => {
     const route = await tokenRoute(() => ({ body: {} }));
     await route.close();
@@ -84,7 +118,6 @@ describe("a refresh the token route turns down", () => {
     }).current();
 
     await expect(failure).rejects.toThrow(RefreshFailed);
-    await expect(failure).rejects.toMatchObject({ reached: false, answered: false });
-    await expect(failure).rejects.not.toHaveProperty("status", expect.anything());
+    await expect(failure).rejects.toHaveProperty("reach", { reached: false });
   });
 });

@@ -2,10 +2,19 @@ import { type IncomingHttpHeaders, createServer } from "node:http";
 
 import { afterEach } from "vitest";
 
-/** `body` is sent as JSON; `raw` is sent verbatim, for an answer that is not JSON. */
+/**
+ * `body` is sent as JSON; `raw` is sent verbatim, for an answer that is not JSON; `partial` is sent
+ * after the headers, `onSent` is called once it has gone, and the connection is dropped once `cutOff`
+ * settles.
+ */
 export type TokenReply = { readonly status?: number } & (
   | { readonly body: unknown }
   | { readonly raw: string }
+  | {
+      readonly partial: string;
+      readonly cutOff: Promise<void>;
+      readonly onSent?: () => void;
+    }
 );
 
 interface RecordedRefresh {
@@ -44,8 +53,15 @@ export async function tokenRoute(handler: TokenHandler): Promise<TokenRoute> {
       const body: unknown = JSON.parse(Buffer.concat(chunks).toString());
       requests.push({ headers: request.headers, body });
       Promise.resolve(handler(body)).then(
-        (reply) => {
+        async (reply) => {
           response.writeHead(reply.status ?? 200, { "content-type": "application/json" });
+          if ("partial" in reply) {
+            await new Promise<void>((sent) => response.write(reply.partial, () => sent()));
+            reply.onSent?.();
+            await reply.cutOff;
+            response.destroy();
+            return;
+          }
           response.end("raw" in reply ? reply.raw : JSON.stringify(reply.body));
         },
         (error: unknown) => {

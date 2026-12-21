@@ -1,8 +1,11 @@
 import { z } from "zod";
 
-import { LoginRequired, RefreshFailed } from "./errors.ts";
+import { LoginRequired, RefreshFailed, type RefreshReach } from "./errors.ts";
+import { jsonText } from "./json.ts";
 
 const MAX_ANSWER_CHARS = 500;
+
+const MS_PER_SECOND = 1000;
 
 const UNAUTHORIZED = 401;
 const BAD_REQUEST = 400;
@@ -34,14 +37,6 @@ const refusalSchema = z.union([
   z.object({ code: z.string() }).transform((body) => body.code),
 ]);
 
-export function parseJsonOrUndefined(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
-
 function networkCode(error: unknown): string | undefined {
   const seen = new Set<unknown>();
   let current = error;
@@ -53,12 +48,30 @@ function networkCode(error: unknown): string | undefined {
   return undefined;
 }
 
-/** Only a failure proven to come before the connection opened left the refresh token unspent. */
-export function unanswered(tokenURL: string, error: unknown): RefreshFailed {
+function seconds(ms: number): string {
+  return `${ms / MS_PER_SECOND} seconds`;
+}
+
+/**
+ * The token route gave no answer, `timedOutAfterMs` being set when the deadline cut it short. Only a
+ * failure proven to come before the connection opened left the refresh token unspent.
+ */
+export function unanswered(
+  tokenURL: string,
+  error: unknown,
+  timedOutAfterMs: number | undefined,
+): RefreshFailed {
+  if (timedOutAfterMs !== undefined) {
+    return new RefreshFailed(
+      { reached: true, answered: false },
+      `The token route at ${tokenURL} did not answer within ${seconds(timedOutAfterMs)}.`,
+      { cause: error },
+    );
+  }
   const code = networkCode(error);
   if (code !== undefined && BEFORE_CONNECTION.has(code)) {
     return new RefreshFailed(
-      { reached: false, answered: false },
+      { reached: false },
       `The token route at ${tokenURL} could not be reached: ${code}.`,
       { cause: error },
     );
@@ -70,16 +83,42 @@ export function unanswered(tokenURL: string, error: unknown): RefreshFailed {
   );
 }
 
-export function answerCutOff(status: number, error: unknown): RefreshFailed {
-  return new RefreshFailed(
-    { reached: true, answered: true, status },
-    `The token route's ${status} answer was cut off.`,
+/** Once a 2xx answer has spent the refresh token, a failure to save its tokens loses the login. */
+export function notKept(home: string, detail: string, error: unknown): LoginRequired {
+  return new LoginRequired(
+    home,
+    `The login's refresh token was spent and the new tokens could not be kept: ${detail}.`,
     { cause: error },
   );
 }
 
+export function notSaved(home: string, error: unknown): LoginRequired {
+  const detail = error instanceof Error ? error.message.replace(/\.$/u, "") : "unknown error";
+  return notKept(home, `the save failed: ${detail}`, error);
+}
+
+/** The answer's body broke off, `timedOutAfterMs` being set when the deadline cut it short. */
+export function bodyLost(
+  home: string,
+  answer: { readonly status: number; readonly ok: boolean },
+  error: unknown,
+  timedOutAfterMs: number | undefined,
+): LoginRequired | RefreshFailed {
+  const { status } = answer;
+  const lost =
+    timedOutAfterMs === undefined
+      ? "was cut off"
+      : `did not finish within ${seconds(timedOutAfterMs)}`;
+  if (answer.ok) return notKept(home, `the token route's ${status} answer ${lost}`, error);
+  const reach: RefreshReach =
+    timedOutAfterMs === undefined
+      ? { reached: true, answered: true, status }
+      : { reached: true, answered: false };
+  return new RefreshFailed(reach, `The token route's ${status} answer ${lost}.`, { cause: error });
+}
+
 function refusalCode(text: string): string | undefined {
-  const parsed = refusalSchema.safeParse(parseJsonOrUndefined(text));
+  const parsed = jsonText.pipe(refusalSchema).safeParse(text);
   return parsed.success ? parsed.data.toLowerCase() : undefined;
 }
 

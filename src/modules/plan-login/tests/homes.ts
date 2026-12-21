@@ -36,13 +36,15 @@ export async function loggedInHome(): Promise<string> {
 export const HOUR = 60 * 60;
 export const MINUTE = 60;
 
+const MS_PER_SECOND = 1000;
+
 function base64url(json: unknown): string {
   return Buffer.from(JSON.stringify(json)).toString("base64url");
 }
 
 /** An access token shaped like OpenAI's: an unsigned JWT whose `exp` is `secondsFromNow` away. */
 export function accessToken(secondsFromNow: number, label = "access"): string {
-  const exp = Math.floor(Date.now() / 1000) + secondsFromNow;
+  const exp = Math.floor(Date.now() / MS_PER_SECOND) + secondsFromNow;
   return `${base64url({ alg: "none" })}.${base64url({ exp, label })}.signature`;
 }
 
