@@ -36,7 +36,7 @@
     "test": "vitest run",
     "pack:smoke": "node scripts/pack-smoke.ts",
     "fix": "oxfmt && oxlint --type-aware --fix --ignore-pattern=\"lint/canary/**\"",
-    "check:fast": "pnpm typecheck && pnpm lint",
+    "check:fast": "node scripts/check.ts --fast",
     "check": "node scripts/check.ts",
     "stop-check": "node scripts/stop-check.ts"
   },

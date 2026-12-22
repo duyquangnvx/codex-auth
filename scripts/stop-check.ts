@@ -1,13 +1,11 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { z } from "zod";
 
 const CHECK = "pnpm check:fast";
-const MACHINE_LOCK = join(homedir(), ".agents", "home", "scripts", "machine-lock.ts");
 const MAX_ATTEMPTS = 3;
 const TAIL_LINES = 60;
 const KEEP_WORKING = 2;
@@ -52,7 +50,7 @@ const changes = changesSinceHead();
 if (changes !== undefined && changes !== readState(passedFile)) {
   const attempts = Number(readState(attemptsFile) || "0");
   if (attempts < MAX_ATTEMPTS) {
-    const check = spawnSync(existsSync(MACHINE_LOCK) ? `node "${MACHINE_LOCK}" ${CHECK}` : CHECK, {
+    const check = spawnSync(CHECK, {
       shell: true,
       encoding: "utf8",
       maxBuffer: OUTPUT_LIMIT,
