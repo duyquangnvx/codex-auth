@@ -8,8 +8,8 @@ Greenfield with no deployments or users: change code directly. Breaking changes 
 
 ## Commands
 
-- `pnpm check`: the merge gate, which CI also runs on a clean Linux install. Its last line is the verdict, `RESULT: PASS` or `RESULT: FAIL (<failed checks>)`; it must pass before work is done.
-- `pnpm check:fast`: typecheck and lint, for a quick pass while working.
+- `pnpm check`: the merge gate, which CI runs on every pull request, so run it locally only to reproduce a red pipeline. Its last line is the verdict, `RESULT: PASS` or `RESULT: FAIL (<failed checks>)`; it must pass before a merge.
+- `pnpm check:fast`: typecheck and lint, which the Stop hook runs when an agent finishes with changes.
 - `pnpm test <file>`: run one test file.
 - `pnpm test --changed`: run only the tests affected by uncommitted changes.
 
