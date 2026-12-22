@@ -27,34 +27,30 @@
     "prepare": "lefthook install",
     "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit",
-    "lint": "oxlint --type-aware --format=agent --ignore-pattern=\"lint/canary/**\"",
-    "canaries": "node scripts/canaries.ts",
-    "skills": "node scripts/check-skills.ts",
+    "lint": "oxlint --format=agent",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "knip": "knip",
     "test": "vitest run",
     "pack:smoke": "node scripts/pack-smoke.ts",
-    "fix": "oxfmt && oxlint --type-aware --fix --ignore-pattern=\"lint/canary/**\"",
-    "check:fast": "node scripts/check.ts --fast",
-    "check": "node scripts/check.ts",
-    "stop-check": "node scripts/stop-check.ts"
+    "fix": "oxfmt && oxlint --fix --ignore-pattern=\"lint/canary/**\"",
+    "check:fast": "repo-check typecheck lint",
+    "check": "repo-check format:check typecheck lint knip test pack:smoke"
   },
   "dependencies": {
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@changesets/cli": "^3.2.0",
+    "@duyquangnvx/repo-check": "^0.1.0",
     "@types/node": "^26.6.12",
-    "eslint-plugin-boundaries": "^7.4.5",
     "knip": "^6.56.2",
     "lefthook": "^2.3.3",
     "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
     "oxlint-tsgolint": "^7.1.2000",
     "typescript": "^7.1.2",
-    "vitest": "^5.1.2",
-    "yaml": "^2.9.1"
+    "vitest": "^5.1.2"
   },
   "devEngines": {
     "packageManager": {
