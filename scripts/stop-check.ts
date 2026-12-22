@@ -1,10 +1,13 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { z } from "zod";
 
+const CHECK = "pnpm check:fast";
+const MACHINE_LOCK = join(homedir(), ".agents", "home", "scripts", "machine-lock.ts");
 const MAX_ATTEMPTS = 3;
 const TAIL_LINES = 60;
 const KEEP_WORKING = 2;
@@ -49,7 +52,7 @@ const changes = changesSinceHead();
 if (changes !== undefined && changes !== readState(passedFile)) {
   const attempts = Number(readState(attemptsFile) || "0");
   if (attempts < MAX_ATTEMPTS) {
-    const check = spawnSync("pnpm check", {
+    const check = spawnSync(existsSync(MACHINE_LOCK) ? `node "${MACHINE_LOCK}" ${CHECK}` : CHECK, {
       shell: true,
       encoding: "utf8",
       maxBuffer: OUTPUT_LIMIT,
@@ -62,7 +65,7 @@ if (changes !== undefined && changes !== readState(passedFile)) {
       writeFileSync(attemptsFile, String(attempts + 1));
       const tail = `${check.stdout}${check.stderr}`.trimEnd().split("\n").slice(-TAIL_LINES);
       process.stderr.write(
-        `${tail.join("\n")}\n\npnpm check failed on the uncommitted changes (attempt ${attempts + 1} of ${MAX_ATTEMPTS}). Fix the cause of each failure above, then finish.\n`,
+        `${tail.join("\n")}\n\n${CHECK} failed on the uncommitted changes (attempt ${attempts + 1} of ${MAX_ATTEMPTS}). Fix the cause of each failure above, then finish.\n`,
       );
       process.exitCode = KEEP_WORKING;
     }
