@@ -16,7 +16,9 @@ Greenfield with no deployments or users: change code directly. Breaking changes 
 
 ## Coding standards
 
-Follow [CODING_STANDARDS.md](CODING_STANDARDS.md). Tests never reach the network: the token route is a local HTTP server passed as `tokenURL`.
+Follow [CODING_STANDARDS.md](CODING_STANDARDS.md). Tests never reach the network: the token route is a local HTTP server passed as `tokenURL`. The library takes its configuration from its caller, never from `process.env`.
+
+Each file in `lint/canary/` that carries a disable comment breaks that rule on purpose. When the lint calls the comment unused, the rule has gone silent: bring the rule back and leave the comment.
 
 ## Releases
 
