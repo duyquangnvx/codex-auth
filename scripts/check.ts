@@ -1,11 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join, relative } from "node:path";
 
 import { configDefaults } from "vitest/config";
 import { z } from "zod";
 
+const MACHINE_LOCK = join(homedir(), ".agents", "home", "scripts", "machine-lock.ts");
+const LOCKED = "--locked";
+const FAST = "--fast";
 const LISTED_PER_CHECK = 20;
 const OXLINT = "node_modules/oxlint/bin/oxlint";
 const LINT_IGNORED = "lint/canary/**";
@@ -42,6 +45,7 @@ const testReportSchema = z.object({
 type Check = {
   readonly name: string;
   readonly args: readonly string[];
+  readonly fast?: true;
   readonly failures?: () => readonly string[];
 };
 
@@ -125,13 +129,10 @@ function failuresBlock(failed: readonly Check[]): readonly string[] {
   return sections.length === 0 ? [] : ["Failures:", ...sections];
 }
 
-const reports = mkdtempSync(join(tmpdir(), "check-"));
-const testReport = join(reports, "vitest.json");
-
-const CHECKS: readonly Check[] = [
+const checksReportingTo = (testReport: string): readonly Check[] => [
   { name: "format:check", args: [] },
-  { name: "typecheck", args: [] },
-  { name: "lint", args: [], failures: lintFailures },
+  { name: "typecheck", args: [], fast: true },
+  { name: "lint", args: [], fast: true, failures: lintFailures },
   { name: "canaries", args: [] },
   { name: "skills", args: [] },
   { name: "knip", args: [] },
@@ -147,27 +148,45 @@ const CHECKS: readonly Check[] = [
   { name: "pack:smoke", args: [] },
 ];
 
-try {
-  const failed = CHECKS.filter((check) => {
-    process.stdout.write(`\n> ${check.name}\n`);
-    const run = spawnSync(`pnpm run --silent ${[check.name, ...check.args].join(" ")}`, {
-      stdio: "inherit",
-      shell: true,
-    });
-    return run.status !== 0;
-  });
-  const failures = failuresBlock(failed);
-  process.stdout.write(
-    [
-      "",
-      ...(failures.length === 0 ? [] : [...failures, ""]),
-      failed.length === 0
-        ? "RESULT: PASS"
-        : `RESULT: FAIL (${failed.map((check) => check.name).join(", ")})`,
-      "",
-    ].join("\n"),
-  );
-  process.exitCode = failed.length === 0 ? 0 : 1;
-} finally {
-  rmSync(reports, { recursive: true, force: true });
+function runChecks(fastOnly: boolean): boolean {
+  const reports = mkdtempSync(join(tmpdir(), "check-"));
+  try {
+    const checks = checksReportingTo(join(reports, "vitest.json"));
+    const failed = checks
+      .filter((check) => !fastOnly || check.fast === true)
+      .filter((check) => {
+        process.stdout.write(`\n> ${check.name}\n`);
+        const run = spawnSync(`pnpm run --silent ${[check.name, ...check.args].join(" ")}`, {
+          stdio: "inherit",
+          shell: true,
+        });
+        return run.status !== 0;
+      });
+    const failures = failuresBlock(failed);
+    process.stdout.write(
+      [
+        "",
+        ...(failures.length === 0 ? [] : [...failures, ""]),
+        failed.length === 0
+          ? "RESULT: PASS"
+          : `RESULT: FAIL (${failed.map((check) => check.name).join(", ")})`,
+        "",
+      ].join("\n"),
+    );
+    return failed.length === 0;
+  } finally {
+    rmSync(reports, { recursive: true, force: true });
+  }
 }
+
+function rerunBehindMachineLock(args: readonly string[]): boolean {
+  const command = [process.execPath, import.meta.filename, ...args, LOCKED];
+  return spawnSync(process.execPath, [MACHINE_LOCK, ...command], { stdio: "inherit" }).status === 0;
+}
+
+const args = process.argv.slice(2);
+const passed =
+  existsSync(MACHINE_LOCK) && !args.includes(LOCKED)
+    ? rerunBehindMachineLock(args)
+    : runChecks(args.includes(FAST));
+process.exitCode = passed ? 0 : 1;
