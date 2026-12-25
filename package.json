@@ -42,7 +42,7 @@
   },
   "devDependencies": {
     "@changesets/cli": "^3.2.0",
-    "@duyquangnvx/repo-check": "^0.1.0",
+    "@duyquangnvx/repo-check": "^0.3.0",
     "@types/node": "^26.6.12",
     "knip": "^6.56.2",
     "lefthook": "^2.3.3",
