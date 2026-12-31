@@ -12,5 +12,5 @@ Needs Node 26 (22.12 or newer works with a warning) and pnpm.
 
 ```sh
 pnpm install
-pnpm check   # format, typecheck, lint, tests, pack smoke test
+pnpm check   # format, typecheck, lint, Module cycles, unused code, tests, pack smoke test
 ```

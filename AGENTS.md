@@ -8,9 +8,8 @@ Greenfield with no deployments or users: change code directly. Breaking changes 
 
 ## Commands
 
-- `pnpm check`: the merge gate, which CI runs on every pull request, so run it locally only to reproduce a red pipeline. Its last line is the verdict, `RESULT: PASS` or `RESULT: FAIL (<failed checks>)`; it must pass before a merge.
-- `pnpm check:fast`: typecheck and lint, which the Stop hook runs when an agent finishes with changes.
-- Both wait for the machine lock where `~/.agents/home` is installed.
+- `pnpm check`: the merge gate, which CI runs on every pull request, so run it locally only to reproduce a red pipeline. It runs every step, each failed one ending on an `[ELIFECYCLE]` line; the exit code is the verdict, and must be 0 before a merge.
+- `pnpm check:fast`: typecheck, lint and the check for cycles between Modules, which the Stop hook runs when an agent finishes with changes.
 - `pnpm test <file>`: run one test file.
 - `pnpm test --changed`: run only the tests affected by uncommitted changes.
 
@@ -18,7 +17,9 @@ Greenfield with no deployments or users: change code directly. Breaking changes 
 
 Follow [CODING_STANDARDS.md](CODING_STANDARDS.md). Tests never reach the network: the token route is a local HTTP server passed as `tokenURL`. The library takes its configuration from its caller, never from `process.env`.
 
-Each file in `lint/canary/` that carries a disable comment breaks that rule on purpose. When the lint calls the comment unused, the rule has gone silent: bring the rule back and leave the comment.
+The lint refuses comments other than JSDoc, license headers and the ones a tool reads, listed in `oxlint.config.ts`. Fix with `pnpm fix`: a bare `oxlint --fix` deletes every comment it refuses. A comment that a dependency or platform forces goes under `// oxlint-disable-next-line no-comments/disallowComments -- <reason>`.
+
+A file in `lint/canary/` that carries a disable comment breaks that rule on purpose. When the lint calls the comment unused, the rule has gone silent: bring the rule back and leave the comment.
 
 ## Releases
 
