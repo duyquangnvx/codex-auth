@@ -26,26 +26,31 @@
   "scripts": {
     "prepare": "lefthook install",
     "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.build.json --noEmit",
+    "typecheck": "tsc -b tsconfig.json tsconfig.build.json --noEmit --force",
     "lint": "oxlint --format=agent",
+    "modules": "depcruise .",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "knip": "knip",
     "test": "vitest run",
     "pack:smoke": "node scripts/pack-smoke.ts",
-    "fix": "oxfmt && oxlint --fix --ignore-pattern=\"lint/canary/**\"",
-    "check:fast": "repo-check typecheck lint",
-    "check": "repo-check format:check typecheck lint knip test pack:smoke"
+    "fix": "oxfmt && oxlint --config oxlint.fix.config.ts --fix && oxfmt",
+    "check:fast": "run-s --continue-on-error typecheck lint modules",
+    "check": "run-s --continue-on-error format:check typecheck lint modules knip test pack:smoke"
   },
   "dependencies": {
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@changesets/cli": "^3.2.0",
-    "@duyquangnvx/repo-check": "^0.3.0",
     "@types/node": "^26.6.12",
+    "dependency-cruiser": "^18.9.1",
+    "eslint-import-resolver-typescript": "^4.4.6",
+    "eslint-plugin-boundaries": "^7.4.5",
+    "eslint-plugin-no-comments": "^1.2.1",
     "knip": "^6.56.2",
     "lefthook": "^2.3.3",
+    "npm-run-all2": "^9.1.0",
     "oxfmt": "^0.83.0",
     "oxlint": "^1.98.0",
     "oxlint-tsgolint": "^7.1.2000",
