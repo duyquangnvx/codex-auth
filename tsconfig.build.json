@@ -4,6 +4,7 @@
     "noEmit": false,
     "rootDir": "src/modules/plan-login",
     "outDir": "dist",
+    "tsBuildInfoFile": "tsconfig.build.tsbuildinfo",
     "allowImportingTsExtensions": false,
     "rewriteRelativeImportExtensions": true,
     "declaration": true,
